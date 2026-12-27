@@ -63,7 +63,7 @@ export interface ModelEntry extends ModelEndpoint {
   readonly role: string;
   readonly weight: number;
   readonly context?: number;
-  readonly effort?: string;
+  readonly effort?: ModelBinding['effort'];
 }
 
 export interface EndpointHealth {

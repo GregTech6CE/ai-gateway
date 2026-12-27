@@ -62,6 +62,15 @@ describe('classifyRelevance', () => {
     await expect(classifyRelevance({ model: MODEL, prompt: PROMPT })).resolves.toBeUndefined();
   });
 
+  it('传入 effort 时透传为 generateText 的 reasoning 参数', async () => {
+    mocks.generateText.mockResolvedValue({
+      text: '{"relevance":"in_scope","confidence":0.9,"reason":"ok"}',
+    });
+    await classifyRelevance({ model: MODEL, prompt: PROMPT, effort: 'high' });
+    const call = mocks.generateText.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(call.reasoning).toBe('high');
+  });
+
   it('传输层错误转成可判定的 ModelError', async () => {
     mocks.generateText.mockRejectedValue({
       statusCode: 429,
@@ -123,14 +132,23 @@ describe('analyzeIssue', () => {
         finishReason: 'stop',
       });
 
-    const outcome = await analyzeIssue({ model: MODEL, prompt: PROMPT, tools: {} });
+    const outcome = await analyzeIssue({
+      model: MODEL,
+      prompt: PROMPT,
+      tools: {},
+      effort: 'high',
+    });
 
     expect(outcome.answer.issue_type).toBe('bug');
     // steps 只统计探索阶段。
     expect(outcome.steps).toBe(3);
     expect(outcome.tokens).toEqual({ input: 130, output: 50, total: 180 });
 
+    const explore = mocks.generateText.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(explore.reasoning).toBe('high');
+
     const formatter = mocks.generateText.mock.calls[1]?.[0] as Record<string, unknown>;
+    expect(formatter.reasoning).toBe('high');
     expect(formatter.tools).toBeUndefined();
     expect(formatter.output).toMatchObject({ mode: 'object' });
     expect(String(formatter.system)).toContain('格式化');

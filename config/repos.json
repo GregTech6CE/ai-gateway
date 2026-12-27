@@ -30,7 +30,8 @@
       "triage": {
         "process_only": [
           [
-            "bug"
+            "bug",
+            "needs triage"
           ]
         ],
         "write_only": [

@@ -65,7 +65,7 @@ function issue(overrides: IssueOverrides = {}) {
     number: 100,
     title: '合成器崩溃',
     body: '### 模组版本 / Mod version\n\nv1.21.1\n',
-    labels: [{ name: 'bug' }],
+    labels: [{ name: 'bug' }, { name: 'needs triage' }],
     state: 'open',
     created_at: new Date(NOW.getTime() - 2 * DAY).toISOString(),
     updated_at: new Date(NOW.getTime() - DAY).toISOString(),
@@ -76,8 +76,11 @@ function issue(overrides: IssueOverrides = {}) {
 }
 
 interface CommentOverrides {
+  readonly id?: number;
   readonly body?: string;
   readonly created_at?: string;
+  readonly issue_url?: string;
+  readonly author_association?: string;
   readonly user?: { login: string; type: string };
 }
 
@@ -86,6 +89,8 @@ function comment(overrides: CommentOverrides = {}) {
     id: 1,
     body: '普通评论',
     created_at: new Date(NOW.getTime() - 60_000).toISOString(),
+    issue_url: 'https://api.github.com/repos/gregtech6ce/gregtech6/issues/100',
+    author_association: 'NONE',
     user: { login: 'gt6ce-bot[bot]', type: 'Bot' },
     ...overrides,
   };
@@ -121,6 +126,11 @@ function mockFetch(options: MockOptions) {
     }
     if (path.toLowerCase() === '/repos/gregtech6ce/gregtech6/issues/100/comments') {
       return json(options.comments ?? []);
+    }
+    if (path.toLowerCase().startsWith('/repos/gregtech6ce/gregtech6/issues/comments/')) {
+      const id = Number(path.split('/').pop());
+      const found = (options.comments ?? []).find((item) => item.id === id);
+      return found ? json(found) : new Response('not found', { status: 404 });
     }
     return new Response('not found', { status: 404 });
   };
@@ -187,7 +197,9 @@ describe('runGate', () => {
 
   it('bot:stop 阻止被动触发，但 force 可以覆盖', async () => {
     const { fetchImpl } = mockFetch({
-      issueData: issue({ labels: [{ name: 'bug' }, { name: 'bot:stop' }] }),
+      issueData: issue({
+        labels: [{ name: 'bug' }, { name: 'needs triage' }, { name: 'bot:stop' }],
+      }),
     });
     const passive = await runGate({ env: env(), dirs, fetchImpl, now: NOW, remoteTags: new Set() });
     expect(passive.reason).toBe('bot:stop');
@@ -226,7 +238,7 @@ describe('runGate', () => {
       code_refs: string[];
     }>(join(dirs.inputs, 'snapshot.json'));
     expect(snapshot?.issue.number).toBe(100);
-    expect(snapshot?.issue.labels).toEqual(['bug']);
+    expect(snapshot?.issue.labels).toEqual(['bug', 'needs triage']);
     expect(snapshot?.version_tag).toBe('v1.21.1');
     expect(snapshot?.code_refs).toEqual(['master', 'v1.21.1']);
 
@@ -234,6 +246,7 @@ describe('runGate', () => {
       join(dirs.inputs, 'model.json'),
     );
     expect(model?.analysis_entries.map((entry) => entry.id)).toEqual([
+      'qwen-deepseek',
       'mistral-vibe',
       'clinepass-deepseek',
     ]);
@@ -258,10 +271,79 @@ describe('runGate', () => {
     ).toContain('未登记的仓库');
   });
 
-  it('process_only 不匹配时跳过', async () => {
-    const { fetchImpl } = mockFetch({ issueData: issue({ labels: [{ name: 'enhancement' }] }) });
-    const outcome = await runGate({ env: env(), dirs, fetchImpl, now: NOW });
-    expect(outcome.reason).toBe('process_only not matched');
+  it('process_only 不匹配时跳过（缺 needs triage 或缺 bug）', async () => {
+    const enhancement = mockFetch({
+      issueData: issue({ labels: [{ name: 'enhancement' }, { name: 'needs triage' }] }),
+    });
+    expect(
+      (await runGate({ env: env(), dirs, fetchImpl: enhancement.fetchImpl, now: NOW })).reason,
+    ).toBe('process_only not matched');
+
+    const withoutNeedsTriage = mockFetch({
+      issueData: issue({ labels: [{ name: 'bug' }] }),
+    });
+    expect(
+      (await runGate({ env: env(), dirs, fetchImpl: withoutNeedsTriage.fetchImpl, now: NOW }))
+        .reason,
+    ).toBe('process_only not matched');
+  });
+
+  it('force 可以绕过 process_only（如已摘除 needs triage 后维护者强制复跑）', async () => {
+    const { fetchImpl } = mockFetch({
+      issueData: issue({ labels: [{ name: 'bug' }] }),
+    });
+    const outcome = await runGate({
+      env: env({ FORCE: 'true' }),
+      dirs,
+      fetchImpl,
+      now: NOW,
+      remoteTags: new Set(['v1.21.1']),
+    });
+    expect(outcome.decision).toBe('proceed');
+    expect(outcome.reason).toBe('accepted');
+  });
+
+  it('维护者 @bot 评论可绕过 process_only，非维护者评论仍被拒绝', async () => {
+    const maintainer = mockFetch({
+      issueData: issue({ labels: [{ name: 'bug' }] }),
+      comments: [
+        comment({
+          id: 42,
+          body: '@gt6ce-bot 重新分析一下',
+          author_association: 'OWNER',
+          user: { login: 'maintainer', type: 'User' },
+        }),
+      ],
+    });
+    const ok = await runGate({
+      env: env({ EVENT: 'issue_comment', COMMENT_ID: '42' }),
+      dirs,
+      fetchImpl: maintainer.fetchImpl,
+      now: NOW,
+      remoteTags: new Set(['v1.21.1']),
+    });
+    expect(ok.decision).toBe('proceed');
+
+    const outsider = mockFetch({
+      issueData: issue({ labels: [{ name: 'bug' }] }),
+      comments: [
+        comment({
+          id: 43,
+          body: '@gt6ce-bot 帮我看下',
+          author_association: 'NONE',
+          user: { login: 'outsider', type: 'User' },
+        }),
+      ],
+    });
+    const rejected = await runGate({
+      env: env({ EVENT: 'issue_comment', COMMENT_ID: '43' }),
+      dirs,
+      fetchImpl: outsider.fetchImpl,
+      now: NOW,
+      remoteTags: new Set(['v1.21.1']),
+    });
+    expect(rejected.decision).toBe('skip');
+    expect(rejected.reason).toBe('comment author is not a maintainer (NONE)');
   });
 
   it('BOT_ENABLED=false 直接跳过', async () => {

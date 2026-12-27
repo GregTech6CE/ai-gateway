@@ -8,7 +8,7 @@
  * 调用方传入的提示词模板与工具集。
  */
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { AnswerSchema, redactText, type Answer } from '@gt6ce/shared';
+import { AnswerSchema, redactText, type Answer, type ModelBinding } from '@gt6ce/shared';
 import { Output, generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import { z } from 'zod';
 
@@ -123,6 +123,7 @@ export function parseRelevanceVerdict(text: string): RelevanceVerdict | undefine
 export interface ClassifyRelevanceOptions {
   readonly model: LanguageModel;
   readonly prompt: PromptTemplate;
+  readonly effort?: ModelBinding['effort'];
   readonly timeoutMs?: number;
   readonly maxOutputTokens?: number;
 }
@@ -151,6 +152,7 @@ export async function classifyRelevance(
       system: options.prompt.system,
       prompt: options.prompt.user,
       temperature: 0,
+      ...(options.effort !== undefined ? { reasoning: options.effort } : {}),
       ...(options.maxOutputTokens !== undefined
         ? { maxOutputTokens: options.maxOutputTokens }
         : {}),
@@ -191,6 +193,7 @@ export interface AnalyzeIssueOptions {
   readonly softTimeoutMs?: number;
   /** 连续多少步出现完全相同的工具调用即判定为绕圈，默认 3。 */
   readonly loopRepeatThreshold?: number;
+  readonly effort?: ModelBinding['effort'];
   readonly temperature?: number;
   readonly timeoutMs?: number;
   readonly abortSignal?: AbortSignal;
@@ -252,6 +255,7 @@ export async function analyzeIssue(options: AnalyzeIssueOptions): Promise<Analys
       // 未显式指定 maxSteps 时不按步数截断：循环由模型自然停止或软着陆结束。
       stopWhen: options.maxSteps !== undefined ? stepCountIs(options.maxSteps) : () => false,
       // 关键：这里不能传 output。带上 response_format 会让网关丢弃 tool_calls。
+      ...(options.effort !== undefined ? { reasoning: options.effort } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       ...(abortSignal ? { abortSignal } : {}),
       prepareStep: ({ messages }) => {
@@ -362,6 +366,7 @@ export async function analyzeIssue(options: AnalyzeIssueOptions): Promise<Analys
         ? await formatAnswer({
             model: options.model,
             source: text,
+            ...(options.effort !== undefined ? { effort: options.effort } : {}),
             ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
             ...(abortSignal ? { abortSignal } : {}),
           })
@@ -373,6 +378,7 @@ export async function analyzeIssue(options: AnalyzeIssueOptions): Promise<Analys
               ...result.responseMessages,
               { role: 'user' as const, content: FORMAT_FROM_MESSAGES },
             ],
+            ...(options.effort !== undefined ? { effort: options.effort } : {}),
             ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
             ...(abortSignal ? { abortSignal } : {}),
           });
@@ -481,6 +487,7 @@ function addTokens(left: TokenTotals, right: TokenTotals): TokenTotals {
 
 interface FormatAnswerOptions {
   readonly model: LanguageModel;
+  readonly effort?: ModelBinding['effort'];
   readonly temperature?: number;
   readonly abortSignal?: AbortSignal;
   /** 文本路径：把这段文本收敛成对象。 */
@@ -515,6 +522,7 @@ async function formatAnswer(
         ? { messages: [...messages] }
         : { prompt: (source ?? '').slice(0, 60_000) }),
       output: Output.object({ schema: AnswerSchema }),
+      ...(options.effort !== undefined ? { reasoning: options.effort } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
     });

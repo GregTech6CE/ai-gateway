@@ -161,12 +161,13 @@ export function logStageDirs(job: string, dirs: StageDirs): void {
   });
 }
 
-/** 从 `MODEL_KEY_*` 里收集本次可用的 key，返回 name → value。 */
+/** 从 `MODEL_KEY_*` 里收集本次可用的 key，返回 name → value（忽略空白值）。 */
 export function modelKeys(source: NodeJS.ProcessEnv): Record<string, string> {
   const keys: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    if (name.startsWith('MODEL_KEY_') && value) {
-      keys[name] = value;
+    const trimmed = value?.trim();
+    if (name.startsWith('MODEL_KEY_') && trimmed) {
+      keys[name] = trimmed;
     }
   }
   return keys;

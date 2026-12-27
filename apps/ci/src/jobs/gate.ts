@@ -6,12 +6,12 @@
  *
  * 判定顺序即优先级：
  * 1. 配置与开关（仓库白名单、`BOT_ENABLED`）；
- * 2. 可见性与 issue 形态（PR、已关闭、`process_only` 标签）；
+ * 2. 可见性与 issue 形态（PR、已关闭）；
  * 3. 触发者授权（issue_comment 只接受维护者的 @bot）；
- * 4. 被动触发的兜底：`bot:stop` 标签、`bot:v1:` 标记、7 天超期；
+ * 4. 被动触发的兜底：`process_only` 标签、`bot:stop` 标签、`bot:v1:` 标记、7 天超期；
  * 5. 版本 ref 解析与快照。
  *
- * `force`（手动触发或维护者显式 @bot）无视第 4 步的一切标记与时间窗口——这是
+ * `force`（手动触发或维护者显式 @bot）无视第 4 步的一切标签门槛、标记与时间窗口——这是
  * 「主动强制」相对「被动触发」的唯一区别。
  */
 import { join } from 'node:path';
@@ -270,17 +270,6 @@ export async function runGate(options: GateOptions): Promise<GateOutcome> {
     return finish('skip', 'issue is not open');
   }
 
-  const groups = repoCfg.triage.process_only;
-  if (groups.length > 0) {
-    const present = new Set(labelNames(issue).map((name) => name.toLowerCase()));
-    const matched = groups.some((group) =>
-      group.every((label) => present.has(label.toLowerCase())),
-    );
-    if (!matched) {
-      return finish('skip', 'process_only not matched');
-    }
-  }
-
   let association = issue.author_association ?? '';
   let force = env.FORCE === 'true';
 
@@ -308,6 +297,17 @@ export async function runGate(options: GateOptions): Promise<GateOutcome> {
     }
     // 维护者显式 @bot 视为主动强制执行。
     force = true;
+  }
+
+  const groups = repoCfg.triage.process_only;
+  if (!force && groups.length > 0) {
+    const present = new Set(labelNames(issue).map((name) => name.toLowerCase()));
+    const matched = groups.some((group) =>
+      group.every((label) => present.has(label.toLowerCase())),
+    );
+    if (!matched) {
+      return finish('skip', 'process_only not matched');
+    }
   }
 
   const comments = await gh.paginate<GateComment>(

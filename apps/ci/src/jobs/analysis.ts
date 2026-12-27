@@ -361,7 +361,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
   let relevanceEntryId = '';
 
   for (const entry of chatEntries) {
-    const apiKey = env.MODEL_KEYS[entry.api_key_env] ?? '';
+    const apiKey = (env.MODEL_KEYS[entry.api_key_env] ?? '').trim();
     if (!apiKey) {
       markFailure(
         health,
@@ -385,6 +385,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
       relevance = await classifyRelevance({
         model: createModel(entry, apiKey),
         prompt: { system: relevancePrompt, user: relevanceText, profile: repoCfg.prompt_profile },
+        ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
         timeoutMs: budgets.relevance.timeout_seconds * 1000,
         maxOutputTokens: budgets.relevance.max_output_tokens,
       });
@@ -407,7 +408,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
 
   if (chatEntries.length === 0) {
     for (const entry of acpEntries) {
-      const apiKey = env.MODEL_KEYS[entry.api_key_env] ?? '';
+      const apiKey = (env.MODEL_KEYS[entry.api_key_env] ?? '').trim();
       if (!apiKey) {
         markFailure(
           health,
@@ -468,7 +469,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
     if (failedPreflight.has(entry.id)) {
       continue;
     }
-    const apiKey = env.MODEL_KEYS[entry.api_key_env] ?? '';
+    const apiKey = (env.MODEL_KEYS[entry.api_key_env] ?? '').trim();
     if (!apiKey) {
       markFailure(
         health,
@@ -571,7 +572,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
     if (!entry) {
       continue;
     }
-    const apiKey = env.MODEL_KEYS[entry.api_key_env] ?? '';
+    const apiKey = (env.MODEL_KEYS[entry.api_key_env] ?? '').trim();
     if (!apiKey) {
       continue;
     }
@@ -633,6 +634,7 @@ export async function runAnalysis(options: AnalysisOptions): Promise<AnalysisOut
                 model: createModel(entry, apiKey),
                 prompt,
                 tools,
+                ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
                 timeoutMs,
                 softTimeoutMs,
                 loopRepeatThreshold: budgets.l2.loop_repeat_threshold,

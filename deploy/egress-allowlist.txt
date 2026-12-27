@@ -16,7 +16,11 @@ objects.githubusercontent.com
 *.blob.core.windows.net
 
 # 模型池（config/models.json 里的 base_url 主机名）
-api.mistral.ai
+token-plan.maas.qianwenaiapi.com
+
+# 以下为保留的备用模型入口域名，当前远端已移除对应 secret，默认注释收紧出网面；
+# 重新启用对应入口时取消注释，并同步放行 ai-issue-runner.yml 的 allowed-endpoints。
+# api.mistral.ai
 # Vibe 的 org config 端点在会话启动时读取；缺省主机名由 Vibe 固定为 chat.mistral.ai。
-chat.mistral.ai
-api.cline.bot
+# chat.mistral.ai
+# api.cline.bot

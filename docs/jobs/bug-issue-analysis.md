@@ -62,12 +62,14 @@ gate ──> analysis ──> finalize
 1. 配置可读、仓库已登记、`repo.enabled` 为真、`BOT_ENABLED` 不为 `false`、事件为
    `issues` 或 `issue_comment`；
 2. 可见性：`B_REPO` 与 `REPO` 同为当前仓库，检查保留但不改变判定；
-3. issue 形态：不是 PR、状态为 `open`、命中 `triage.process_only` 的标签组；
+3. issue 形态：不是 PR、状态为 `open`；
 4. `issue_comment` 事件：评论属于本 issue、作者不是 bot、正文包含 `bot_mention`、
    作者协会是 `OWNER`/`MEMBER`/`COLLABORATOR`；通过后视为主动强制；
-5. `bot:stop` 标签：被动触发跳过，`force` 时记录警告后放行；
-6. `bot:v1:` 标记与 7 天超期：由 `shouldSkipPassiveTrigger` 一次判定，`force` 直接放行；
-7. 解析版本 ref。
+5. 被动触发的标签门槛：未置 `force` 时，需命中 `triage.process_only` 的标签组（当前为
+   `bug` + `needs triage`）；
+6. `bot:stop` 标签：被动触发跳过，`force` 时记录警告后放行；
+7. `bot:v1:` 标记与 7 天超期：由 `shouldSkipPassiveTrigger` 一次判定，`force` 直接放行；
+8. 解析版本 ref。
 
 ### 最终产出
 
@@ -98,24 +100,19 @@ gate ──> analysis ──> finalize
 
 - **文件访问**：读 `inputs/`、`config/`、`prompts/`、`code/`；写 `inputs/logs/`、
   `outputs/` 与 `code/`（worktree 与 `current`
-  链接）；`git clone/fetch` 与 `cache/restore` /
-  `cache/save` 读写 `.cache/` 下的两个 mirror；`download-artifact` 把
-  `gate-bundle-<run_id>` 展开到 `.gateway`；`actions/cache` 读写 `.tools/vibe-acp`。
-  不写 issue 仓库。
+  链接）；`git clone/fetch` 与 `cache/restore` 读写 `.cache/` 下的两个 mirror；
+  `download-artifact` 把 `gate-bundle-<run_id>` 展开到 `.gateway`。不写 issue 仓库。
 - **容器权限**：`ubuntu-latest`，`timeout-minutes: 75`，无人工审批、无沙箱；隔离由 job
   边界（无写 token、无 App 私钥）、多根目录只读工具路径限制、最小环境子进程与出网白名单共同保证。
 - **网络访问**：`deploy/egress-allowlist.txt` 列出的端点，由 harden-runner 的
-  `egress-policy: block` 强制执行；`vibe-acp` 预编译包从 `github.com` 的 Release 下载，
-  落在同一白名单内。改一处必须同步另一处。
+  `egress-policy: block` 强制执行。改一处必须同步另一处。
 - **Token 权限**：`analysis.js` 步骤只注入 `MODEL_KEY_*`。没有 `GITHUB_TOKEN`、没有
   `GH_TOKEN`、没有 App 凭据；clone 与附件下载都是匿名公开访问。
 
 ### 执行流程
 
-1. 先由 `harden-runner` 打开出网白名单，再恢复 `vibe-acp` 解压目录的缓存；未命中时
-   直拉 `vibe-acp-linux-x86_64-3.1.4.tar.gz`，按固定 SHA256 校验后解压到
-   `.tools/vibe-acp`，把该目录加入 `PATH` 并校验 `--version`。工具链不再依赖 Python、
-   `uv` 或 PyPI。
+1. 先由 `harden-runner` 打开出网白名单；当变量 `BOT_ENABLE_VIBE_ACP=true` 时按需恢复/安装
+   `vibe-acp` 预编译包，并始终通过组织级组合 Action 安装并校验 `ripgrep`。
 2. 下载 `gate-bundle-<run_id>`（执行器、配置面与 `inputs/`），恢复两个 mirror 缓存。
 3. 同步 mirror 并创建 worktree：`code/current` 指向主 ref，`code/<slug>` 为其余 ref，
    `code/golden` 为上游固定提交；任一 ref 不可用只跳过该目录。

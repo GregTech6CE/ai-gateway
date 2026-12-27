@@ -120,7 +120,7 @@ stdio MCP（`gt6-readonly`）挂载并在 `session/request_permission` 仅放行
 
 ## 6. 凭据处理
 
-- 凭据只按名称引用：`MODEL_KEY_MISTRAL`、`MODEL_KEY_CLINEPASS`、
+- 凭据只按名称引用：`MODEL_KEY_QWEN`、`MODEL_KEY_MISTRAL`、`MODEL_KEY_CLINEPASS`、
   `GT6CE_APP_PRIVATE_KEY`。名称可以出现在文档与 workflow 中，值不可以。
 - 本地不得创建 `.env`、私钥或任何凭据副本；`.gitignore` 已覆盖常见形态，不要放宽。
 - 调试凭据相关问题时，输出状态码与错误类型，不输出请求头、响应体原文或密钥前缀。

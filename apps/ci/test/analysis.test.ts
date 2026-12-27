@@ -146,6 +146,7 @@ function makeFixture(
                 api_key_env: 'MODEL_KEY_TEST',
                 model: 'test-model',
                 role: 'analysis',
+                effort: 'high',
                 weight: 1,
                 structured_outputs: true,
               },
@@ -232,6 +233,10 @@ describe('runAnalysis 遇到 AgentError', () => {
     // 格式化请求反过来：不带 tools，才允许带 response_format。
     expect(harness.requests[2]?.tools).toBeUndefined();
     expect(harness.requests[2]?.response_format).toBeDefined();
+    // 三个阶段（分类、探索、格式化）都将 entry.effort 透传为请求体顶层 reasoning_effort。
+    expect(harness.requests[0]?.reasoning_effort).toBe('high');
+    expect(harness.requests[1]?.reasoning_effort).toBe('high');
+    expect(harness.requests[2]?.reasoning_effort).toBe('high');
 
     // 4. 入口没有被判故障：没有 cooldown，也没有失败计数。
     const health = readHealth(dirs);
@@ -441,4 +446,43 @@ describe('runAnalysis 在 ACP 入口故障时切换', () => {
       ]);
     },
   );
+});
+
+describe('runAnalysis 缺少 key 的入口不发起请求', () => {
+  it('前置无 key 的 ACP 与 HTTP 入口均被跳过且零请求，直接由有 key 入口完成分析', async () => {
+    const active = await startProvider(JSON.stringify(ANSWER));
+    const keyless = await startProvider(JSON.stringify(ANSWER));
+    open.push(active, keyless);
+    const recordDir = mkdtempSync(join(tmpdir(), 'gt6-keyless-'));
+    tempDirs.push(recordDir);
+    const recordPath = join(recordDir, 'record.json');
+
+    const { dirs, env } = makeFixture(
+      active.baseUrl,
+      [
+        acpEntry('mcp-readonly', recordPath),
+        {
+          id: 'keyless-http',
+          provider: 'cline',
+          driver: 'openai-compatible',
+          base_url: keyless.baseUrl,
+          api_key_env: 'MODEL_KEY_CLINEPASS',
+          model: 'cline-pass/test',
+          role: 'analysis',
+          weight: 2,
+          structured_outputs: true,
+        },
+      ],
+      // 显式注入空串与空白串，验证与未设置同样不发起任何请求。
+      { MODEL_KEY_MISTRAL: '', MODEL_KEY_CLINEPASS: '   ' },
+    );
+
+    const outcome = await runAnalysis({ env, dirs });
+
+    expect(outcome.status).toBe('complete');
+    expect(outcome.result.entry_id).toBe('test-entry');
+    expect(outcome.result.attempts).toBe(1);
+    expect(keyless.requests).toHaveLength(0);
+    expect(() => readFileSync(recordPath, 'utf8')).toThrow();
+  });
 });

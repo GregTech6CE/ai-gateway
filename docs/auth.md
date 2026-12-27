@@ -17,7 +17,7 @@
 | `event` 为 `issues` 或 `issue_comment` | 未知事件，跳过 |
 | 可见性与执行上下文一致（同仓执行） | 检查保留；同仓时不会触发跳过 |
 | issue 存在、打开、不是 PR | 跳过 |
-| issue 标签匹配 `process_only` 的任一 OR-AND 组 | 未经分诊，跳过 |
+| issue 标签匹配 `process_only` 的任一 OR-AND 组（被动触发时） | 未经分诊，跳过；`force` 与维护者 `@bot` 不受此限 |
 | 评论触发时，评论属于该 issue、作者协会为 `OWNER`/`MEMBER`/`COLLABORATOR`、正文提及该仓库的 bot | 跳过；bot 自身评论一律排除 |
 | bot 评论中无 `done`/`rejected` 标记、无在途标记 | 重复请求，跳过 |
 
@@ -65,8 +65,8 @@ variable token 不收敛到 `issues: write`：现有签发 action 不支持只�
 - 只有 `analysis.js` 步骤注入 `MODEL_KEY_*`：没有 `GITHUB_TOKEN`、没有 `GH_TOKEN`，
   模型执行步骤不持有任何 GitHub token；issue 的读取发生在只读的 `gate` job，模型只看到
   `inputs/` 里的快照；
-- 进程环境同时含有两个 endpoint 的模型 key（切换候选时不需要重新注入），执行器按当前
-  endpoint 的 `api_key_env` 取用其中一把。因此"只拿得到一把 key"不成立；
+- 进程环境持有当前模型池所需的 `MODEL_KEY_*`，执行器按当前 endpoint 的 `api_key_env`
+  取用对应 key；
 - 只读工具基线派生的外部子进程（`rg`、`git`）每次重建最小 `env`，仅保留 `PATH` 与
   `GIT_TERMINAL_PROMPT=0`，模型 key 与任何 GitHub token 都不会进入子进程。
 
@@ -74,7 +74,7 @@ variable token 不收敛到 `issues: write`：现有签发 action 不支持只�
 
 | 凭据 | 作用域 | 可见范围 |
 |---|---|---|
-| `MODEL_KEY_MISTRAL` / `MODEL_KEY_CLINEPASS` | secret，业务仓经 `secrets: inherit` 下发 | 仅 `analysis` 的 `analysis.js` 步骤 |
+| `MODEL_KEY_QWEN` / `MODEL_KEY_MISTRAL` / `MODEL_KEY_CLINEPASS` | secret，业务仓经 `secrets: inherit` 下发（缺失项自动跳过、不发起请求） | 仅 `analysis` 的 `analysis.js` 步骤 |
 | `GT6CE_APP_PRIVATE_KEY` | secret，业务仓经 `secrets: inherit` 下发 | 仅 `finalize` 的签发步骤 |
 | `GT6CE_APP_CLIENT_ID` | variable | 与私钥配对使用 |
 | `MODEL_HEALTH` | variable | `gate` 只读，`finalize` 写 |
@@ -90,9 +90,9 @@ variable token 不收敛到 `issues: write`：现有签发 action 不支持只�
    范围由组织与仓库设置决定，同样属于授权范围，两者都需要评审。
 2. App 私钥的持有者可以冒充 bot 发布评论与触发业务仓 workflow。这是已知的残余身份
    风险；它不扩大模型 key 的可达范围。
-3. `analysis` 的模型 key 确实存在于模型执行进程环境内，且两个 endpoint 的 key 同时
-   可见。防线是输出扫描、最小环境只读工具执行器、出网白名单与轮换，而不是
-   沙箱——模型执行步骤直接在宿主 runner 上运行，没有人工审批。
+3. `analysis` 的模型 key 确实存在于模型执行进程环境内。防线是输出扫描、最小环境只读工具
+   执行器、出网白名单与轮换，而不是沙箱——模型执行步骤直接在宿主 runner 上运行，没有人工
+   审批。
 4. 执行发生在业务仓自己的 run 内：issue 内容、日志与 artifact 的可见性跟随业务仓，
    本仓库只发布执行器包。脱敏仍是尽力而为。
 5. 单次运行以墙钟时间与 endpoint 冷却为刹车，不再有每 issue / 每仓库 / 全局的运行配额。

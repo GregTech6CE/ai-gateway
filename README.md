@@ -68,7 +68,7 @@ QQ 侧不直接接触模型与 GitHub：它调用两个内部 REST 服务，各�
 本仓库不含任何凭据。执行层运行时由业务仓以 `secrets: inherit` 传入，且只在对应步骤的
 `env:` 里出现：
 
-- secret：`MODEL_KEY_MISTRAL`、`MODEL_KEY_CLINEPASS`，只进入 `analysis.js` 步骤
+- secret：`MODEL_KEY_QWEN`（及按需保留的 `MODEL_KEY_MISTRAL`、`MODEL_KEY_CLINEPASS`，未配置时不发起请求），只进入 `analysis.js` 步骤
 - secret：`GT6CE_APP_PRIVATE_KEY`，只进入 `finalize` 的 App 签发步骤
 - variable：`GT6CE_APP_CLIENT_ID`、`BOT_ENABLED`、`MODEL_HEALTH`，由 `gate` 与
   `finalize` 读取

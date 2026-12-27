@@ -3,6 +3,15 @@
     "shared": {
       "endpoints": [
         {
+          "id": "qwen-deepseek",
+          "provider": "qwen",
+          "driver": "openai-compatible",
+          "base_url": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+          "api_key_env": "MODEL_KEY_QWEN",
+          "model": "deepseek-v4.1-flash-1214",
+          "enabled": true
+        },
+        {
           "id": "mistral-vibe",
           "provider": "mistral",
           "driver": "acp",
@@ -31,6 +40,12 @@
       ],
       "roles": {
         "analysis": [
+          {
+            "endpoint": "qwen-deepseek",
+            "context": 1000000,
+            "effort": "high",
+            "weight": 160
+          },
           {
             "endpoint": "mistral-vibe",
             "context": 1048576,
